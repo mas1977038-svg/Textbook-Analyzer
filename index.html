@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Textbook Analyzer & Archive</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght=500;700&family=Plus+Jakarta+Sans:wght=300;400;500;600;700&family=Playfair+Display:ital,wght=0,400;0,600;1,400&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f7f5f0; /* Archive Warm White */
+            color: #1c1b18;
+        }
+        .archive-title {
+            font-family: 'Cinzel', serif;
+        }
+        .serif-text {
+            font-family: 'Playfair Display', serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1ede4;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c5bfae;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9e9785;
+        }
+        /* Zoom & Pan Container style */
+        .mindmap-container {
+            cursor: grab;
+        }
+        .mindmap-container:active {
+            cursor: grabbing;
+        }
+        /* Node glow effects */
+        .node-circle {
+            transition: r 0.2s ease, filter 0.2s ease;
+        }
+        .node-circle:hover {
+            filter: drop-shadow(0 0 8px rgba(107, 114, 128, 0.5));
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-[#1e1d1a] text-[#f7f5f0] border-b border-[#3a3833] px-6 py-3 flex items-center justify-between shadow-md z-10 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-[#d4af37] text-[#1e1d1a] rounded">
+                <i class="fa-solid fa-book-open text-xl"></i>
+            </div>
+            <div>
+                <h1 class="archive-title text-lg md:text-xl font-bold tracking-wider text-[#f7f5f0]">TEXTBOOK ANALYZER</h1>
+                <p class="text-[10px] text-[#a8a295] tracking-widest uppercase">Digital Research Archive & LM Notebook</p>
+            </div>
+        </div>
+
+        <!-- API Connection & Configurations -->
+        <div class="flex items-center gap-3 md:gap-4">
+            <div class="flex items-center bg-[#2d2a25] border border-[#4a453b] rounded-lg px-3 py-1.5 gap-2 w-48 md:w-64">
+                <i class="fa-solid fa-key text-[#a8a295] text-xs"></i>
+                <input type="password" id="apiKeyInput" placeholder="Enter Gemini API Key..." 
+                       class="bg-transparent border-none text-xs text-[#f7f5f0] focus:outline-none w-full" />
+            </div>
+            <button onclick="verifyApiKey()" class="bg-[#d4af37] hover:bg-[#c19e2e] text-[#1e1d1a] px-3 py-1.5 rounded text-xs font-semibold transition-colors duration-200">
+                Connect
+            </button>
+            <div class="flex items-center gap-2">
+                <!-- Status Indicator Light -->
+                <span class="relative flex h-3 w-3">
+                    <span id="statusPing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span id="statusLight" class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </span>
+                <span id="statusText" class="text-xs text-[#a8a295] hidden md:inline">Disconnected</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex overflow-hidden relative">
+
+        <!-- LEFT SIDEBAR: Document Management -->
+        <section class="w-80 bg-[#f2ede4] border-r border-[#dcd6c8] flex flex-col shrink-0">
+            <!-- Upload Area -->
+            <div class="p-4 border-b border-[#dcd6c8]">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#6e685a] mb-3">Upload Textbooks</h2>
+                <label class="flex flex-col items-center justify-center border-2 border-dashed border-[#c5bfae] hover:border-[#9e9785] rounded-lg p-4 cursor-pointer bg-[#faf9f6] transition-all hover:bg-white">
+                    <i class="fa-solid fa-cloud-arrow-up text-2xl text-[#9e9785] mb-2"></i>
+                    <span class="text-xs font-semibold text-[#6e685a]">Choose PDF Textbooks</span>
+                    <span class="text-[10px] text-[#a8a295] mt-1">Multi-upload supported</span>
+                    <input type="file" id="pdfFileInput" accept=".pdf" multiple class="hidden" onchange="handleFilesUpload(event)" />
+                </label>
+            </div>
+
+            <!-- Library/Archive List -->
+            <div class="flex-1 overflow-y-auto p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#6e685a]">Library Archives</h2>
+                    <span id="docCount" class="bg-[#dcd6c8] text-[#4e493e] text-[10px] font-bold px-2 py-0.5 rounded-full">0 Books</span>
+                </div>
+                
+                <!-- Loading State Indicator for Documents -->
+                <div id="parsingIndicator" class="hidden mb-4 p-3 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-notch animate-spin"></i>
+                        <span id="parsingStatusText">Parsing document pages...</span>
+                    </div>
+                </div>
+
+                <div id="documentList" class="space-y-2">
+                    <!-- Dynamic Document Row -->
+                    <div class="text-center py-8 text-[#9e9785] text-xs">
+                        <i class="fa-regular fa-folder-open text-3xl mb-2 block"></i>
+                        No textbooks uploaded yet.<br>Upload PDFs to start analyzing.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Global Action Panel -->
+            <div class="p-4 border-t border-[#dcd6c8] bg-[#ebe5d9] space-y-2">
+                <button onclick="triggerMindMapGeneration()" class="w-full bg-[#3a3833] hover:bg-[#272622] text-white py-2 px-3 rounded text-xs font-semibold transition-all flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-diagram-project"></i>
+                    Generate Concept Mind Map
+                </button>
+                <button onclick="triggerPresentationGeneration()" class="w-full bg-white hover:bg-gray-50 border border-[#c5bfae] text-[#3a3833] py-2 px-3 rounded text-xs font-semibold transition-all flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-person-chalkboard"></i>
+                    Create Textbook Presentation
+                </button>
+            </div>
+        </section>
+
+        <!-- CENTER PANEL: Interactive Document Viewer or Special Canvas Mode -->
+        <section class="flex-1 flex flex-col bg-[#faf9f6] relative">
+            <!-- Tabs / Segment Bar -->
+            <div class="bg-[#f2ede4] border-b border-[#dcd6c8] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-1 bg-[#ebe5d9] p-1 rounded-lg">
+                    <button id="tabPdf" onclick="switchMainTab('pdf')" class="px-3 py-1 text-xs font-semibold rounded-md transition-all bg-[#faf9f6] text-[#1c1b18] shadow-sm">
+                        <i class="fa-solid fa-file-pdf mr-1.5"></i>PDF Book Reader
+                    </button>
+                    <button id="tabMindMap" onclick="switchMainTab('mindmap')" class="px-3 py-1 text-xs font-semibold rounded-md transition-all text-[#6e685a] hover:text-[#1c1b18]">
+                        <i class="fa-solid fa-diagram-project mr-1.5"></i>Concept Mind Map
+                    </button>
+                    <button id="tabPresentation" onclick="switchMainTab('presentation')" class="px-3 py-1 text-xs font-semibold rounded-md transition-all text-[#6e685a] hover:text-[#1c1b18]">
+                        <i class="fa-solid fa-person-chalkboard mr-1.5"></i>Presentation Slides
+                    </button>
+                </div>
+                
+                <!-- PDF Controls (Only visible when PDF tab is active) -->
+                <div id="pdfViewerControls" class="flex items-center gap-3">
+                    <span id="pdfTitleDisplay" class="text-xs text-[#6e685a] font-medium max-w-xs truncate italic">No Active Textbook</span>
+                    <div class="h-4 w-px bg-[#dcd6c8]"></div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="prevPdfPage()" class="p-1 hover:bg-[#ebe5d9] rounded transition"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+                        <span class="text-xs text-[#1c1b18] font-bold">
+                            Page <span id="pdfCurrentPage">0</span> / <span id="pdfTotalPages">0</span>
+                        </span>
+                        <button onclick="nextPdfPage()" class="p-1 hover:bg-[#ebe5d9] rounded transition"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKSPACE SWITCHABLE VIEWS -->
+
+            <!-- VIEW 1: PDF Viewer Display -->
+            <div id="viewPdf" class="flex-1 overflow-auto p-6 flex flex-col items-center">
+                <div id="pdfEmptyState" class="my-auto text-center max-w-md">
+                    <div class="w-16 h-16 bg-[#ebe5d9] text-[#6e685a] rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fa-solid fa-book text-2xl"></i>
+                    </div>
+                    <h3 class="serif-text text-lg font-bold text-[#3a3833]">Welcome to Text Book Analyzer</h3>
+                    <p class="text-xs text-[#6e685a] mt-2 leading-relaxed">
+                        Upload your favorite digital textbooks or academic PDFs in the left panel. Selected textbooks will render live here, while our AI indexes the entire text for deep agentic conversations, page mapping, visualizations, and dynamic presentation rendering.
+                    </p>
+                </div>
+
+                <!-- PDF Canvas Render Wrapper -->
+                <div id="pdfRenderWrapper" class="hidden w-full max-w-3xl flex-col items-center">
+                    <div class="bg-white border-2 border-[#dcd6c8] shadow-lg p-2 rounded relative">
+                        <!-- Canvas element for rendering -->
+                        <canvas id="pdfCanvas" class="max-w-full h-auto"></canvas>
+                        <!-- Loading spinner on top of canvas if rendering takes a sec -->
+                        <div id="canvasLoader" class="absolute inset-0 bg-white/70 flex items-center justify-center hidden">
+                            <i class="fa-solid fa-circle-notch animate-spin text-3xl text-[#d4af37]"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 2: Interactive Mind Map Visualizer -->
+            <div id="viewMindMap" class="flex-1 hidden relative overflow-hidden bg-[#faf9f6] flex flex-col">
+                <!-- Floating Mind Map Controls -->
+                <div class="absolute top-4 left-4 z-10 flex items-center gap-2 bg-white/95 backdrop-blur border border-[#dcd6c8] p-1.5 rounded-lg shadow-md">
+                    <button onclick="zoomMindMap(1.2)" class="p-2 hover:bg-gray-100 rounded text-[#3a3833]" title="Zoom In">
+                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                    </button>
+                    <button onclick="zoomMindMap(0.8)" class="p-2 hover:bg-gray-100 rounded text-[#3a3833]" title="Zoom Out">
+                        <i class="fa-solid fa-magnifying-glass-minus"></i>
+                    </button>
+                    <button onclick="resetMindMapTransform()" class="p-2 hover:bg-gray-100 rounded text-[#3a3833]" title="Reset View">
+                        <i class="fa-solid fa-arrows-to-dot"></i>
+                    </button>
+                    <div class="w-px h-6 bg-[#dcd6c8]"></div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-[#6e685a] px-2">Mind Map Mode</span>
+                </div>
+
+                <!-- Infinite Canvas Container -->
+                <div id="mindmapCanvasContainer" class="flex-1 mindmap-container relative h-full w-full" onmousedown="startMindMapDrag(event)" onmousemove="doMindMapDrag(event)" onmouseup="endMindMapDrag()" onmouseleave="endMindMapDrag()">
+                    <svg id="mindmapSvg" class="w-full h-full select-none" xmlns="http://www.w3.org/2000/svg">
+                        <g id="mindmapGroup">
+                            <!-- Background pattern, connection lines, and nodes will render dynamically here -->
+                        </g>
+                    </svg>
+                    
+                    <!-- If No Mind Map Generated -->
+                    <div id="mindmapEmptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[#faf9f6]/95">
+                        <i class="fa-solid fa-diagram-project text-4xl text-[#c5bfae] mb-3"></i>
+                        <h4 class="serif-text font-bold text-base text-[#3a3833]">No Interactive Mind Map</h4>
+                        <p class="text-xs text-[#6e685a] max-w-sm mt-1 mb-4">
+                            Connect your Gemini API Key and click the "Generate Concept Mind Map" button on the bottom left sidebar to construct a dynamic visual concept map.
+                        </p>
+                        <button onclick="triggerMindMapGeneration()" class="bg-[#3a3833] text-white px-4 py-2 rounded text-xs font-semibold">
+                            Generate Now
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Interactive Info Drawer / Tooltip Pop-up -->
+                <div id="mindmapDetailDrawer" class="hidden absolute bottom-4 right-4 left-4 md:left-auto md:w-96 bg-white border border-[#dcd6c8] shadow-xl rounded-xl p-4 transition-all duration-300 z-10">
+                    <div class="flex items-start justify-between">
+                        <span class="bg-gray-100 text-gray-800 text-[10px] font-bold px-2 py-0.5 rounded-full" id="nodeTag">Concept Node</span>
+                        <button onclick="closeMindMapDrawer()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <h4 id="nodeTitle" class="serif-text text-base font-bold text-[#1c1b18] mt-2">Node Title</h4>
+                    <p id="nodeDescription" class="text-xs text-[#6e685a] mt-2 leading-relaxed">
+                        Detailed analysis on topics parsed in this book section will appear here.
+                    </p>
+                    <div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap gap-1.5" id="nodeKeywords">
+                        <!-- Tiny word badges go here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 3: Presentation Slides Player -->
+            <div id="viewPresentation" class="flex-1 hidden bg-[#12110f] flex flex-col relative items-center justify-center p-6 text-[#f7f5f0]">
+                <!-- Floating Presentation Status Panel -->
+                <div class="absolute top-4 left-4 z-10 flex items-center gap-2 bg-[#1e1d1a]/95 border border-[#3a3833] p-1.5 rounded-lg shadow-lg">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-[#a8a295] px-2">Presentation Mode</span>
+                </div>
+
+                <!-- Main Presentation Slate -->
+                <div class="w-full max-w-3xl aspect-[16/10] bg-[#1e1d1a] border border-[#3a3833] rounded-xl flex flex-col justify-between p-8 md:p-12 shadow-2xl relative overflow-hidden transition-all duration-300">
+                    <!-- Subtle Archival Watermark -->
+                    <div class="absolute right-6 top-6 text-[#2d2a25] text-8xl font-serif pointer-events-none select-none select-none opacity-40">
+                        §
+                    </div>
+
+                    <!-- Slide Header -->
+                    <div class="flex items-center justify-between text-[11px] text-[#a8a295] tracking-widest uppercase border-b border-[#3a3833] pb-3 shrink-0">
+                        <span id="presBookTitle">Textbook Summary</span>
+                        <span id="presSlideNumber">Slide 0 / 0</span>
+                    </div>
+
+                    <!-- Slide Dynamic Content Area -->
+                    <div class="flex-1 flex flex-col justify-center my-6">
+                        <h2 id="slideTitle" class="serif-text text-2xl md:text-4xl font-semibold text-[#f7f5f0] mb-4 md:mb-6 leading-tight">
+                            Slide Title
+                        </h2>
+                        <div id="slideContent" class="text-xs md:text-sm text-[#d4af37] space-y-3 leading-relaxed max-w-2xl font-light">
+                            <!-- Populated with key bullets/details -->
+                        </div>
+                    </div>
+
+                    <!-- Slide Footer Controls -->
+                    <div class="flex items-center justify-between pt-4 border-t border-[#3a3833] shrink-0">
+                        <button onclick="prevSlide()" class="bg-[#2d2a25] hover:bg-[#3d3830] text-[#f7f5f0] px-4 py-2 rounded text-xs transition duration-200">
+                            <i class="fa-solid fa-arrow-left mr-1.5"></i>Previous
+                        </button>
+                        <div class="flex gap-1.5" id="slideDottedIndicator">
+                            <!-- Dots represent slides -->
+                        </div>
+                        <button onclick="nextSlide()" class="bg-[#d4af37] hover:bg-[#c19e2e] text-[#1e1d1a] px-4 py-2 rounded text-xs font-bold transition duration-200">
+                            Next<i class="fa-solid fa-arrow-right ml-1.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- If No Presentation Generated -->
+                <div id="presentationEmptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[#12110f]/98 z-20">
+                    <i class="fa-solid fa-person-chalkboard text-5xl text-[#3d3830] mb-4"></i>
+                    <h4 class="serif-text font-bold text-lg text-[#f7f5f0]">Generate Minimalist Presentation</h4>
+                    <p class="text-xs text-[#a8a295] max-w-sm mt-2 mb-6">
+                        Automatically analyze the active textbook and organize its primary structural highlights and summaries into a clean slideshow deck.
+                    </p>
+                    <button onclick="triggerPresentationGeneration()" class="bg-[#d4af37] text-[#1e1d1a] px-5 py-2.5 rounded text-xs font-bold shadow-md hover:bg-[#c19e2e] transition">
+                        Create Slides Presentation
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT SIDEBAR: Agentic Chatbot Interface -->
+        <section class="w-96 bg-[#fcfbfa] border-l border-[#dcd6c8] flex flex-col shrink-0">
+            <!-- Header Panel -->
+            <div class="p-4 border-b border-[#dcd6c8] bg-[#f2ede4] flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-full bg-[#1e1d1a] flex items-center justify-center text-white">
+                        <i class="fa-solid fa-robot text-xs text-[#d4af37]"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#1c1b18]">Archive AI Agent</h3>
+                        <p class="text-[10px] text-green-700 flex items-center gap-1">
+                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                            Agentic Context Ready
+                        </p>
+                    </div>
+                </div>
+                <!-- Clear Chat option -->
+                <button onclick="clearChatHistory()" class="text-[#9e9785] hover:text-[#1c1b18] text-xs" title="Clear Chat">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+
+            <!-- Suggestion / Quick Prompt Prompts -->
+            <div id="quickPromptPanel" class="px-4 py-2.5 bg-[#ebe5d9] border-b border-[#dcd6c8] overflow-x-auto whitespace-nowrap flex gap-2">
+                <button onclick="injectQuickPrompt('Summarize the current document.')" class="bg-white hover:bg-gray-50 text-[10px] text-[#3a3833] font-semibold px-2.5 py-1 rounded border border-[#c5bfae] shrink-0">
+                    📚 Summarize Book
+                </button>
+                <button onclick="injectQuickPrompt('What are the top 3 core key takeaways of this book?')" class="bg-white hover:bg-gray-50 text-[10px] text-[#3a3833] font-semibold px-2.5 py-1 rounded border border-[#c5bfae] shrink-0">
+                    💡 Core Takeaways
+                </button>
+                <button onclick="injectQuickPrompt('Ask me a challenging conceptual question based on these materials.')" class="bg-white hover:bg-gray-50 text-[10px] text-[#3a3833] font-semibold px-2.5 py-1 rounded border border-[#c5bfae] shrink-0">
+                    ❓ Test My Knowledge
+                </button>
+            </div>
+
+            <!-- Messages Stream Area -->
+            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-4">
+                <!-- System Greeting message -->
+                <div class="flex gap-2">
+                    <div class="w-6 h-6 rounded-full bg-gray-200 shrink-0 flex items-center justify-center text-xs text-[#1c1b18] font-bold">A</div>
+                    <div class="bg-gray-100 rounded-lg p-3 text-xs leading-relaxed max-w-[85%]">
+                        Hello! I am your <strong>Archive AI Agent</strong>. 
+                        <br><br>
+                        I work in an agentic workflow: If you ask general questions (e.g. <em>"Who was the first Prime Minister of Pakistan?"</em>), I will answer using broad knowledge. If you ask about uploaded textbooks, I will perform semantic page alignment and reference exact sources.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Controls Area -->
+            <div class="p-4 border-t border-[#dcd6c8] bg-white">
+                <form id="chatForm" onsubmit="handleChatSubmit(event)" class="flex gap-2">
+                    <input type="text" id="chatInput" placeholder="Ask a question about your books..." 
+                           class="flex-1 bg-gray-50 border border-[#dcd6c8] rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#d4af37]" />
+                    <button type="submit" class="bg-[#1e1d1a] text-[#f7f5f0] hover:bg-[#3d3a33] px-3.5 py-2 rounded-lg transition">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                    </button>
+                </form>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- JS LOGIC SYSTEM -->
+    <script>
+        // GLOBAL APP STATE
+        const state = {
+            apiKey: "",
+            isKeyConnected: false,
+            documents: [], // Array of parsed books: { id, name, textContent: [ {page, text} ], totalPages }
+            activeDocIndex: null,
+            pdfDoc: null, // Current active PDFJS doc
+            currentPdfPageNum: 1,
+            chatHistory: [], // Messages tracking format: { role: "user"|"model", text: "" }
+            mindMapData: null,
+            mindMapScale: 1,
+            mindMapOffset: { x: 0, y: 0 },
+            isMindMapDragging: false,
+            mindMapDragStart: { x: 0, y: 0 },
+            presentation: null, // Generated slides
+            activeSlideIndex: 0
+        };
+
+        // Try load Api Key from local storage initially
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                document.getElementById('apiKeyInput').value = savedKey;
+                verifyApiKey();
+            }
+        });
+
+        // ----------------------------------------------------
+        // API KEY VERIFICATION & CONNECTION STATUS
+        // ----------------------------------------------------
+        async function verifyApiKey() {
+            const inputVal = document.getElementById('apiKeyInput').value.trim();
+            if (!inputVal) {
+                updateConnectionStatus('disconnected', 'No Key Entered');
+                return;
+            }
+
+            updateConnectionStatus('verifying', 'Verifying Key...');
+
+            try {
+                // Perform verification fetch call to countTokens / models to see if API works
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${inputVal}`;
+                const payload = {
+                    contents: [{ parts: [{ text: "Hello API verification payload" }] }]
+                };
+
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    state.apiKey = inputVal;
+                    state.isKeyConnected = true;
+                    localStorage.setItem('gemini_api_key', inputVal);
+                    updateConnectionStatus('connected', 'Connected');
+                } else {
+                    const errPayload = await res.json().catch(() => ({}));
+                    console.error("Gemini API Verification Payload Failure:", errPayload);
+                    throw new Error(errPayload?.error?.message || `HTTP ${res.status}`);
+                }
+            } catch (err) {
+                console.error("API validation error: ", err);
+                state.apiKey = "";
+                state.isKeyConnected = false;
+                updateConnectionStatus('disconnected', `Verification Failed: ${err.message}`);
+            }
+        }
+
+        function updateConnectionStatus(status, label) {
+            const ping = document.getElementById('statusPing');
+            const light = document.getElementById('statusLight');
+            const labelText = document.getElementById('statusText');
+
+            labelText.textContent = label;
+
+            if (status === 'connected') {
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75";
+                light.className = "relative inline-flex rounded-full h-3 w-3 bg-green-500";
+            } else if (status === 'verifying') {
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75";
+                light.className = "relative inline-flex rounded-full h-3 w-3 bg-amber-500";
+            } else {
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75";
+                light.className = "relative inline-flex rounded-full h-3 w-3 bg-red-500";
+            }
+        }
+
+        // ----------------------------------------------------
+        // FILE LOADING, PARSING & EXTRACTING TEXTS
+        // ----------------------------------------------------
+        async function handleFilesUpload(event) {
+            const files = event.target.files;
+            if (!files.length) return;
+
+            document.getElementById('parsingIndicator').classList.remove('hidden');
+            const statusText = document.getElementById('parsingStatusText');
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                statusText.innerText = `Ingesting: ${file.name}...`;
+
+                try {
+                    const arrayBuffer = await readFileAsArrayBuffer(file);
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    
+                    const textPages = [];
+                    const pageLimit = Math.min(pdf.numPages, 120); // safety cap for rendering/context payload window in UI
+                    
+                    for (let pNum = 1; pNum <= pageLimit; pNum++) {
+                        statusText.innerText = `Processing ${file.name}: Parsing Page ${pNum}/${pageLimit}`;
+                        const page = await pdf.getPage(pNum);
+                        const textContent = await page.getTextContent();
+                        const extractedText = textContent.items.map(item => item.str).join(" ");
+                        textPages.push({
+                            pageNumber: pNum,
+                            text: extractedText
+                        });
+                    }
+
+                    // Store details in state
+                    state.documents.push({
+                        id: crypto.randomUUID(),
+                        name: file.name,
+                        rawBytes: arrayBuffer,
+                        textContent: textPages,
+                        totalPages: pdf.numPages
+                    });
+
+                } catch (err) {
+                    console.error("PDF Parsing failed for: ", file.name, err);
+                }
+            }
+
+            document.getElementById('parsingIndicator').classList.add('hidden');
+            renderDocumentList();
+            updateDocCount();
+            
+            // Automatically select the first loaded document
+            if (state.documents.length > 0 && state.activeDocIndex === null) {
+                selectDocument(0);
+            }
+        }
+
+        function readFileAsArrayBuffer(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function renderDocumentList() {
+            const docListElement = document.getElementById('documentList');
+            if (state.documents.length === 0) {
+                docListElement.innerHTML = `
+                    <div class="text-center py-8 text-[#9e9785] text-xs">
+                        <i class="fa-regular fa-folder-open text-3xl mb-2 block"></i>
+                        No textbooks uploaded yet.<br>Upload PDFs to start analyzing.
+                    </div>
+                `;
+                return;
+            }
+
+            docListElement.innerHTML = state.documents.map((doc, idx) => {
+                const isActive = idx === state.activeDocIndex;
+                return `
+                    <div onclick="selectDocument(${idx})" class="group cursor-pointer p-3 rounded-lg border transition-all duration-200 flex items-center justify-between ${
+                        isActive 
+                        ? 'bg-[#1e1d1a] text-[#f7f5f0] border-[#1e1d1a]' 
+                        : 'bg-[#faf9f6] border-[#dcd6c8] hover:border-[#9e9785] text-[#1c1b18]'
+                    }">
+                        <div class="flex items-center gap-2.5 overflow-hidden">
+                            <i class="fa-solid fa-book text-sm ${isActive ? 'text-[#d4af37]' : 'text-[#6e685a]'}"></i>
+                            <div class="truncate text-xs font-semibold max-w-[170px]">
+                                ${doc.name}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[9px] uppercase px-1.5 py-0.5 rounded ${
+                                isActive ? 'bg-[#3d3a33] text-[#a8a295]' : 'bg-[#ebe5d9] text-[#6e685a]'
+                            }">${doc.totalPages}p</span>
+                            <button onclick="deleteDoc(event, ${idx})" class="text-[#9e9785] hover:text-red-500 p-0.5 text-xs">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateDocCount() {
+            document.getElementById('docCount').innerText = `${state.documents.length} ${state.documents.length === 1 ? 'Book' : 'Books'}`;
+        }
+
+        function deleteDoc(event, idx) {
+            event.stopPropagation(); // Stop trigger select
+            state.documents.splice(idx, 1);
+            if (state.activeDocIndex === idx) {
+                state.activeDocIndex = null;
+                state.pdfDoc = null;
+                document.getElementById('pdfEmptyState').classList.remove('hidden');
+                document.getElementById('pdfRenderWrapper').classList.add('hidden');
+                document.getElementById('pdfTitleDisplay').innerText = "No Active Textbook";
+            } else if (state.activeDocIndex > idx) {
+                state.activeDocIndex--;
+            }
+            renderDocumentList();
+            updateDocCount();
+        }
+
+        // ----------------------------------------------------
+        // PDF VIEWPORT CONTROL AND RENDERING
+        // ----------------------------------------------------
+        async function selectDocument(idx) {
+            state.activeDocIndex = idx;
+            renderDocumentList();
+
+            const doc = state.documents[idx];
+            document.getElementById('pdfTitleDisplay').innerText = doc.name;
+            document.getElementById('pdfEmptyState').classList.add('hidden');
+            document.getElementById('pdfRenderWrapper').classList.remove('hidden');
+            document.getElementById('pdfRenderWrapper').classList.add('flex');
+
+            // Load to viewer using PDFJS
+            try {
+                document.getElementById('canvasLoader').classList.remove('hidden');
+                state.pdfDoc = await pdfjsLib.getDocument({ data: doc.rawBytes }).promise;
+                document.getElementById('pdfTotalPages').innerText = state.pdfDoc.numPages;
+                state.currentPdfPageNum = 1;
+                renderActivePdfPage();
+            } catch (err) {
+                console.error("Error drawing PDF to viewer viewport: ", err);
+                document.getElementById('canvasLoader').classList.add('hidden');
+            }
+            switchMainTab('pdf');
+        }
+
+        async function renderActivePdfPage() {
+            if (!state.pdfDoc) return;
+            document.getElementById('canvasLoader').classList.remove('hidden');
+            document.getElementById('pdfCurrentPage').innerText = state.currentPdfPageNum;
+
+            try {
+                const page = await state.pdfDoc.getPage(state.currentPdfPageNum);
+                const viewport = page.getViewport({ scale: 1.5 });
+                const canvas = document.getElementById('pdfCanvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                const renderContext = {
+                    canvasContext: context,
+                    viewport: viewport
+                };
+                await page.render(renderContext).promise;
+            } catch (err) {
+                console.error("Failed to render page to canvas:", err);
+            } finally {
+                document.getElementById('canvasLoader').classList.add('hidden');
+            }
+        }
+
+        function prevPdfPage() {
+            if (!state.pdfDoc || state.currentPdfPageNum <= 1) return;
+            state.currentPdfPageNum--;
+            renderActivePdfPage();
+        }
+
+        function nextPdfPage() {
+            if (!state.pdfDoc || state.currentPdfPageNum >= state.pdfDoc.numPages) return;
+            state.currentPdfPageNum++;
+            renderActivePdfPage();
+        }
+
+        // ----------------------------------------------------
+        // AGENTIC CHAT ENGINE (Local context matching & LLM)
+        // ----------------------------------------------------
+        function switchMainTab(tab) {
+            const tabs = ['pdf', 'mindmap', 'presentation'];
+            tabs.forEach(t => {
+                const tButton = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+                const tView = document.getElementById(`view${t.charAt(0).toUpperCase() + t.slice(1)}`);
+                
+                if (t === tab) {
+                    tButton.className = "px-3 py-1 text-xs font-semibold rounded-md transition-all bg-[#faf9f6] text-[#1c1b18] shadow-sm";
+                    tView.classList.remove('hidden');
+                } else {
+                    tButton.className = "px-3 py-1 text-xs font-semibold rounded-md transition-all text-[#6e685a] hover:text-[#1c1b18]";
+                    tView.classList.add('hidden');
+                }
+            });
+        }
+
+        function injectQuickPrompt(promptText) {
+            document.getElementById('chatInput').value = promptText;
+        }
+
+        function clearChatHistory() {
+            state.chatHistory = [];
+            document.getElementById('chatMessages').innerHTML = `
+                <div class="flex gap-2">
+                    <div class="w-6 h-6 rounded-full bg-gray-200 shrink-0 flex items-center justify-center text-xs text-[#1c1b18] font-bold">A</div>
+                    <div class="bg-gray-100 rounded-lg p-3 text-xs leading-relaxed max-w-[85%]">
+                        Chat reset. What would you like to explore next?
+                    </div>
+                </div>
+            `;
+        }
+
+        // Core RAG Keyword matching to find matching document sections
+        function extractContextSegments(query, topCount = 4) {
+            if (state.documents.length === 0) return [];
+            
+            const words = query.toLowerCase().replace(/[^\w\s]/g, '').split(/\s+/).filter(w => w.length > 3);
+            if (words.length === 0) return [];
+
+            const scoredSegments = [];
+
+            state.documents.forEach(doc => {
+                doc.textContent.forEach(item => {
+                    let score = 0;
+                    words.forEach(word => {
+                        const regex = new RegExp('\\b' + word + '\\b', 'gi');
+                        const count = (item.text.match(regex) || []).length;
+                        score += count;
+                    });
+
+                    if (score > 0) {
+                        scoredSegments.push({
+                            docName: doc.name,
+                            pageNumber: item.pageNumber,
+                            text: item.text,
+                            score: score
+                        });
+                    }
+                });
+            });
+
+            // Sort by score
+            scoredSegments.sort((a, b) => b.score - a.score);
+            return scoredSegments.slice(0, topCount);
+        }
+
+        async function handleChatSubmit(event) {
+            event.preventDefault();
+            const inputField = document.getElementById('chatInput');
+            const userMsg = inputField.value.trim();
+            if (!userMsg) return;
+
+            // Clear input field immediately
+            inputField.value = "";
+
+            // Display User bubble
+            appendMessageBubble("user", userMsg);
+            state.chatHistory.push({ role: "user", text: userMsg });
+
+            if (!state.isKeyConnected) {
+                appendMessageBubble("agent", "Error: Gemini API Key is missing or disconnected. Please enter an active API key in the top panel to proceed.", true);
+                return;
+            }
+
+            // Append loading indicator
+            const loadBubbleId = appendMessageBubble("loading", "Searching document archives and calculating context...");
+
+            try {
+                // Determine if query is document-specific or generic
+                const targetDocContext = extractContextSegments(userMsg, 5);
+                const hasMatchingContext = targetDocContext.length > 0;
+
+                let systemInstruction = "";
+                let contentsPayload = [];
+
+                if (hasMatchingContext && state.documents.length > 0) {
+                    // Inject Context to prompt
+                    let contextStr = "Here is relevant context matched from the active books/archives:\n\n";
+                    targetDocContext.forEach((ctx, idx) => {
+                        contextStr += `--- START ARCHIVE CHUNK ${idx + 1} | Document: "${ctx.docName}" | Page: ${ctx.pageNumber} ---\n`;
+                        contextStr += `${ctx.text}\n`;
+                        contextStr += `--- END ARCHIVE CHUNK ---\n\n`;
+                    });
+
+                    systemInstruction = `
+                        You are an advanced agentic Text Book Analyzer Assistant.
+                        Use the provided archival textbook snippets to construct your answer.
+                        Important Rules:
+                        1. Always provide clean, rigorous answers.
+                        2. You MUST reference exact source citations at the end or embedded inside your paragraphs. Use exact bracket formatting like: [DocumentName, Page X].
+                        3. If details are not in the context, use your general knowledge but clearly state that you are retrieving from global archival knowledge.
+                    `;
+
+                    contentsPayload.push({
+                        role: "user",
+                        parts: [
+                            { text: contextStr },
+                            { text: `User Question: ${userMsg}` }
+                        ]
+                    });
+                } else {
+                    // Generic Knowledge Routing
+                    systemInstruction = `
+                        You are a highly capable agentic assistant. The user's query does not match any content in the uploaded textbooks.
+                        Identify this gap clearly (e.g., state that you are using global archive knowledge).
+                        Provide a clear, detailed response to the query directly.
+                    `;
+
+                    contentsPayload.push({
+                        role: "user",
+                        parts: [{ text: `User Question: ${userMsg}` }]
+                    });
+                }
+
+                // Call Gemini 2.5 Flash
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${state.apiKey}`;
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: contentsPayload,
+                        systemInstruction: { parts: [{ text: systemInstruction }] }
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Failure processing generative content from Gemini.");
+                }
+
+                const result = await response.json();
+                const replyText = result.candidates?.[0]?.content?.parts?.[0]?.text || "Unable to retrieve text analysis.";
+
+                // Remove loading and append real reply
+                document.getElementById(loadBubbleId).remove();
+                appendMessageBubble("agent", replyText);
+                state.chatHistory.push({ role: "model", text: replyText });
+
+            } catch (err) {
+                console.error("Generative chatbot error: ", err);
+                document.getElementById(loadBubbleId).remove();
+                appendMessageBubble("agent", "Apologies, an unexpected error occurred while processing the intelligence node. Verify your connectivity and API key parameters.", true);
+            }
+        }
+
+        function appendMessageBubble(role, text, isError = false) {
+            const chatMessages = document.getElementById('chatMessages');
+            const bubbleId = `bubble-${Date.now()}`;
+            let html = "";
+
+            if (role === 'user') {
+                html = `
+                    <div id="${bubbleId}" class="flex gap-2 justify-end">
+                        <div class="bg-[#3a3833] text-white rounded-lg p-3 text-xs leading-relaxed max-w-[85%] shadow-sm">
+                            ${escapeHtml(text)}
+                        </div>
+                        <div class="w-6 h-6 rounded-full bg-[#1c1b18] shrink-0 flex items-center justify-center text-xs text-white font-bold">U</div>
+                    </div>
+                `;
+            } else if (role === 'loading') {
+                html = `
+                    <div id="${bubbleId}" class="flex gap-2">
+                        <div class="w-6 h-6 rounded-full bg-gray-200 shrink-0 flex items-center justify-center text-xs text-[#1c1b18] font-bold">A</div>
+                        <div class="bg-gray-100 rounded-lg p-3 text-xs leading-relaxed max-w-[85%] text-gray-500 italic">
+                            <i class="fa-solid fa-spinner animate-spin mr-1.5"></i> ${escapeHtml(text)}
+                        </div>
+                    </div>
+                `;
+            } else {
+                // Simple markdown formatting mapping citations to styled tags
+                let formattedText = escapeHtml(text)
+                    .replace(/\n/g, '<br>')
+                    .replace(/\[([^\]]+)\]/g, '<span class="inline-block bg-[#d4af37]/20 border border-[#d4af37] text-[#1e1d1a] px-1 rounded text-[10px] font-bold mx-1">$1</span>');
+
+                html = `
+                    <div id="${bubbleId}" class="flex gap-2">
+                        <div class="w-6 h-6 rounded-full bg-[#1e1d1a] shrink-0 flex items-center justify-center text-xs text-[#d4af37] font-bold">A</div>
+                        <div class="rounded-lg p-3 text-xs leading-relaxed max-w-[85%] shadow-sm ${
+                            isError ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-white border border-[#dcd6c8] text-[#1c1b18]'
+                        }">
+                            ${formattedText}
+                        </div>
+                    </div>
+                `;
+            }
+
+            chatMessages.insertAdjacentHTML('beforeend', html);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return bubbleId;
+        }
+
+        function escapeHtml(string) {
+            return String(string).replace(/[&<>"']/g, function (s) {
+                return {
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;"
+                }[s];
+            });
+        }
+
+        // ----------------------------------------------------
+        // DYNAMIC MIND MAP GENERATOR & INTERACTION (SVG Engine)
+        // ----------------------------------------------------
+        async function triggerMindMapGeneration() {
+            if (state.documents.length === 0) {
+                alert("Upload a textbook PDF before creating a Concept Mind Map.");
+                return;
+            }
+            if (!state.isKeyConnected) {
+                alert("Please connect your Gemini API key in the top menu first.");
+                return;
+            }
+
+            // Hide empty state and show load indicator on map viewport
+            document.getElementById('mindmapEmptyState').classList.add('hidden');
+            const svgGroup = document.getElementById('mindmapGroup');
+            svgGroup.innerHTML = `
+                <g transform="translate(100, 100)">
+                    <text fill="#1c1b18" font-size="14" font-weight="bold" x="0" y="0">Analyzing Textbook Data...</text>
+                    <text fill="#6e685a" font-size="11" x="0" y="20">Structuring core nodes dynamically. Please wait.</text>
+                </g>
+            `;
+            switchMainTab('mindmap');
+
+            const activeDoc = state.documents[state.activeDocIndex || 0];
+            // Take dynamic sample page fragments
+            const pageSummaries = activeDoc.textContent.slice(0, 10).map(p => p.text.substring(0, 400)).join("\n");
+
+            const prompt = `
+                Generate a hierarchical mind map structure from these textbook extracts. 
+                Structure it as a valid, single JSON object representing the concept tree.
+                No markdown wrapper around JSON (just return raw JSON).
+                Format structure:
+                {
+                    "name": "Central Concept Title",
+                    "description": "Core thesis overview description",
+                    "keywords": ["Core", "Central", "Thesis"],
+                    "children": [
+                        {
+                            "name": "Subtopic A",
+                            "description": "Detailed notes on subtopic A concept",
+                            "keywords": ["ConceptA", "Theory"],
+                            "children": [
+                                {
+                                    "name": "Granular Concept A1",
+                                    "description": "More specific thesis definition",
+                                    "keywords": ["Specifics", "Details"]
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Subtopic B",
+                            "description": "Detailed notes on subtopic B concept",
+                            "keywords": ["TopicB", "Analysis"],
+                            "children": []
+                        }
+                    ]
+                }
+                
+                Content snippet reference:
+                ${pageSummaries}
+            `;
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${state.apiKey}`;
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                if (!response.ok) throw new Error("Generative Mind Map Call failed");
+
+                const result = await response.json();
+                const rawJson = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                state.mindMapData = JSON.parse(rawJson);
+                renderInteractiveMindMap();
+            } catch (err) {
+                console.error("Mind map build error: ", err);
+                alert("Failed to synthesize textbook nodes. Verify API availability.");
+                document.getElementById('mindmapEmptyState').classList.remove('hidden');
+            }
+        }
+
+        // Complete SVG node mapper with zoom, pan, and collapsible/clickable details
+        function renderInteractiveMindMap() {
+            if (!state.mindMapData) return;
+
+            const group = document.getElementById('mindmapGroup');
+            group.innerHTML = ""; // Clear existing
+
+            // Build structural coordinates (Horizontal tree layout)
+            const nodes = [];
+            const links = [];
+
+            function traverse(node, depth, parentX, parentY, order, siblingsCount) {
+                const x = depth * 240 + 80;
+                // Distribute sibling nodes vertically
+                const spacing = 180 / (depth + 1);
+                const y = parentY + (order - (siblingsCount - 1) / 2) * spacing;
+
+                const currentNode = {
+                    name: node.name,
+                    description: node.description || "No overview available.",
+                    keywords: node.keywords || [],
+                    depth,
+                    x,
+                    y
+                };
+
+                nodes.push(currentNode);
+
+                if (depth > 0) {
+                    links.push({
+                        x1: parentX,
+                        y1: parentY,
+                        x2: x,
+                        y2: y
+                    });
+                }
+
+                if (node.children && node.children.length > 0) {
+                    node.children.forEach((child, idx) => {
+                        traverse(child, depth + 1, x, y, idx, node.children.length);
+                    });
+                }
+            }
+
+            // Begin mapping hierarchy from center vertically
+            traverse(state.mindMapData, 0, 80, 250, 0, 1);
+
+            // 1. Draw connecting elegant path links
+            links.forEach(link => {
+                const pathStr = `M ${link.x1} ${link.y1} C ${(link.x1 + link.x2)/2} ${link.y1}, ${(link.x1 + link.x2)/2} ${link.y2}, ${link.x2} ${link.y2}`;
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", pathStr);
+                path.setAttribute("stroke", "#c5bfae");
+                path.setAttribute("stroke-width", "1.5");
+                path.setAttribute("fill", "none");
+                group.appendChild(path);
+            });
+
+            // 2. Draw nodes (Interactive elements)
+            nodes.forEach((node, idx) => {
+                const nodeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                nodeG.setAttribute("class", "cursor-pointer");
+                nodeG.addEventListener("click", () => openMindMapDetail(node));
+
+                // Node Circle
+                const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                circle.setAttribute("cx", node.x);
+                circle.setAttribute("cy", node.y);
+                circle.setAttribute("r", node.depth === 0 ? "16" : "10");
+                circle.setAttribute("fill", node.depth === 0 ? "#1e1d1a" : "#d4af37");
+                circle.setAttribute("stroke", "#faf9f6");
+                circle.setAttribute("stroke-width", "2");
+                circle.setAttribute("class", "node-circle");
+                nodeG.appendChild(circle);
+
+                // Text labels
+                const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                text.setAttribute("x", node.x + (node.depth === 0 ? 22 : 16));
+                text.setAttribute("y", node.y + 4);
+                text.setAttribute("fill", "#1c1b18");
+                text.setAttribute("font-size", node.depth === 0 ? "12px" : "10px");
+                text.setAttribute("font-weight", node.depth === 0 ? "bold" : "600");
+                text.textContent = node.name;
+                nodeG.appendChild(text);
+
+                group.appendChild(nodeG);
+            });
+
+            // Set initial centering offsets
+            state.mindMapOffset = { x: 50, y: 50 };
+            applyMindMapTransform();
+        }
+
+        // ZOOM AND PAN LOGIC Implementation
+        function applyMindMapTransform() {
+            const group = document.getElementById('mindmapGroup');
+            group.setAttribute("transform", `translate(${state.mindMapOffset.x}, ${state.mindMapOffset.y}) scale(${state.mindMapScale})`);
+        }
+
+        function zoomMindMap(factor) {
+            state.mindMapScale *= factor;
+            // Cap zooming boundaries
+            state.mindMapScale = Math.max(0.4, Math.min(3, state.mindMapScale));
+            applyMindMapTransform();
+        }
+
+        function resetMindMapTransform() {
+            state.mindMapScale = 1;
+            state.mindMapOffset = { x: 50, y: 50 };
+            applyMindMapTransform();
+        }
+
+        function startMindMapDrag(event) {
+            if (event.target.tagName === 'circle' || event.target.tagName === 'text') return;
+            state.isMindMapDragging = true;
+            state.mindMapDragStart = { x: event.clientX - state.mindMapOffset.x, y: event.clientY - state.mindMapOffset.y };
+        }
+
+        function doMindMapDrag(event) {
+            if (!state.isMindMapDragging) return;
+            state.mindMapOffset.x = event.clientX - state.mindMapDragStart.x;
+            state.mindMapOffset.y = event.clientY - state.mindMapDragStart.y;
+            applyMindMapTransform();
+        }
+
+        function endMindMapDrag() {
+            state.isMindMapDragging = false;
+        }
+
+        function openMindMapDetail(node) {
+            const drawer = document.getElementById('mindmapDetailDrawer');
+            const title = document.getElementById('nodeTitle');
+            const desc = document.getElementById('nodeDescription');
+            const tag = document.getElementById('nodeTag');
+            const kwContainer = document.getElementById('nodeKeywords');
+
+            title.innerText = node.name;
+            desc.innerText = node.description;
+            tag.innerText = node.depth === 0 ? "Central Topic" : `Concept Node | Level ${node.depth}`;
+
+            // Keywords badging
+            kwContainer.innerHTML = "";
+            if (node.keywords && node.keywords.length > 0) {
+                node.keywords.forEach(word => {
+                    const span = document.createElement('span');
+                    span.className = "bg-amber-100 text-amber-800 text-[9px] px-2 py-0.5 rounded border border-amber-200 uppercase font-bold";
+                    span.innerText = word;
+                    kwContainer.appendChild(span);
+                });
+            }
+
+            drawer.classList.remove('hidden');
+        }
+
+        function closeMindMapDrawer() {
+            document.getElementById('mindmapDetailDrawer').classList.add('hidden');
+        }
+
+        // ----------------------------------------------------
+        // MINIMALISTIC PRESENTATION DECK GENERATION
+        // ----------------------------------------------------
+        async function triggerPresentationGeneration() {
+            if (state.documents.length === 0) {
+                alert("Upload textbook PDFs before generating slide summaries.");
+                return;
+            }
+            if (!state.isKeyConnected) {
+                alert("Please connect your Gemini API key in the top menu first.");
+                return;
+            }
+
+            // Hide empty presentation and show progress animation
+            document.getElementById('presentationEmptyState').classList.add('hidden');
+            document.getElementById('slideTitle').innerHTML = `<i class="fa-solid fa-spinner animate-spin text-amber-500 mr-2"></i> Analyzing book chapters...`;
+            document.getElementById('slideContent').innerText = "Running AI agent workflows to structure minimalist slides.";
+            switchMainTab('presentation');
+
+            const activeDoc = state.documents[state.activeDocIndex || 0];
+            const pageSample = activeDoc.textContent.slice(0, 8).map(p => p.text.substring(0, 500)).join("\n");
+
+            const prompt = `
+                Generate a minimalistic summarize presentation structure of this textbook sample.
+                Return only JSON format representation (No Markdown tags).
+                Structure template:
+                {
+                    "slides": [
+                        {
+                            "title": "Slide Title Overview",
+                            "bullets": [
+                                "Key take-away point 1 describing structural findings",
+                                "Key take-away point 2 detail findings",
+                                "Scientific takeaway highlight"
+                            ]
+                        }
+                    ]
+                }
+                Textbook sample data:
+                ${pageSample}
+            `;
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${state.apiKey}`;
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                if (!response.ok) throw new Error("Generative Slides Call failed");
+
+                const result = await response.json();
+                const rawJson = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                state.presentation = JSON.parse(rawJson);
+                state.activeSlideIndex = 0;
+                
+                // Set book name
+                document.getElementById('presBookTitle').innerText = activeDoc.name;
+                renderSlide();
+
+            } catch (err) {
+                console.error("Presentation generation error: ", err);
+                alert("Unable to generate conceptual slides. Please check key parameters.");
+                document.getElementById('presentationEmptyState').classList.remove('hidden');
+            }
+        }
+
+        function renderSlide() {
+            if (!state.presentation || !state.presentation.slides) return;
+            const currentSlide = state.presentation.slides[state.activeSlideIndex];
+            
+            // Set Titles
+            document.getElementById('slideTitle').innerText = currentSlide.title;
+            document.getElementById('presSlideNumber').innerText = `Slide ${state.activeSlideIndex + 1} / ${state.presentation.slides.length}`;
+
+            // Render Bullets
+            const bulletContainer = document.getElementById('slideContent');
+            bulletContainer.innerHTML = currentSlide.bullets.map(b => `
+                <div class="flex items-start gap-3 mb-2">
+                    <span class="text-[#d4af37] text-sm mt-0.5">♦</span>
+                    <span class="text-gray-300 font-light text-xs md:text-sm leading-relaxed">${b}</span>
+                </div>
+            `).join('');
+
+            // Slide Dots navigation indicator
+            const dotsContainer = document.getElementById('slideDottedIndicator');
+            dotsContainer.innerHTML = state.presentation.slides.map((_, idx) => `
+                <div class="w-2 h-2 rounded-full transition-all ${idx === state.activeSlideIndex ? 'bg-[#d4af37] w-4' : 'bg-gray-700'}"></div>
+            `).join('');
+        }
+
+        function prevSlide() {
+            if (!state.presentation || state.activeSlideIndex <= 0) return;
+            state.activeSlideIndex--;
+            renderSlide();
+        }
+
+        function nextSlide() {
+            if (!state.presentation || state.activeSlideIndex >= state.presentation.slides.length - 1) return;
+            state.activeSlideIndex++;
+            renderSlide();
+        }
+    </script>
+</body>
+</html>
